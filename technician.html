@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Technician Portal | Robotech</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/modern.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav">
+      <a class="brand" href="/">
+        <span class="brand-mark"><span>R</span></span>
+        <span>ROBOTECH</span>
+      </a>
+      <nav class="nav-links">
+        <a href="/">Home</a>
+        <a href="/login">Sign in</a>
+      </nav>
+      <button id="logoutBtn" class="secondary-btn hidden" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <main class="container page-shell">
+    <section id="authView" class="auth-card">
+      <div class="eyebrow">Technician access</div>
+      <h1 id="authTitle">Technician portal</h1>
+      <p>Sign in to manage assigned jobs. Technician accounts require admin approval.</p>
+
+      <div class="toggle-row">
+        <button type="button" class="toggle-btn active" data-mode="login">Sign in</button>
+        <button type="button" class="toggle-btn" data-mode="register">Apply</button>
+      </div>
+
+      <form id="authForm" class="auth-form">
+        <div id="nameField" class="field hidden">
+          <label for="nameInput">Full name</label>
+          <input id="nameInput" name="name" type="text" autocomplete="name" placeholder="Your full name">
+        </div>
+        <div class="field">
+          <label for="emailInput">Email</label>
+          <input id="emailInput" name="email" type="email" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="passwordInput">Password</label>
+          <input id="passwordInput" name="password" type="password" autocomplete="current-password" required minlength="10">
+        </div>
+        <div id="roleField" class="field hidden">
+          <label for="roleInput">Account type</label>
+          <select id="roleInput" name="role">
+            <option value="technician">Technician</option>
+          </select>
+        </div>
+        <button type="submit" class="primary-btn" id="submitBtn">Sign in</button>
+        <div id="authMessage" class="message" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <section id="dashboardView" class="hidden dashboard-card">
+      <div class="dashboard-header">
+        <div>
+          <div class="eyebrow">Field team</div>
+          <h2 id="welcomeTitle">Welcome</h2>
+        </div>
+        <button type="button" class="secondary-btn" id="refreshOrdersBtn">Refresh jobs</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat">
+          <div class="stat-label">Assigned</div>
+          <strong id="openJobsCount">0</strong>
+        </div>
+        <div class="stat">
+          <div class="stat-label">In progress</div>
+          <strong id="progressCount">0</strong>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Completed</div>
+          <strong id="completedCount">0</strong>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Today</div>
+          <strong id="todayCount">0</strong>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Order</th>
+              <th>Customer</th>
+              <th>Service</th>
+              <th>Area</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="ordersBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const authModeButtons = [...document.querySelectorAll('.toggle-btn')];
+    const authForm = document.getElementById('authForm');
+    const authMessage = document.getElementById('authMessage');
+    const nameField = document.getElementById('nameField');
+    const roleField = document.getElementById('roleField');
+    const submitBtn = document.getElementById('submitBtn');
+    const authTitle = document.getElementById('authTitle');
+    const dashboardView = document.getElementById('dashboardView');
+    const authView = document.getElementById('authView');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const ordersBody = document.getElementById('ordersBody');
+    const welcomeTitle = document.getElementById('welcomeTitle');
+    const openJobsCount = document.getElementById('openJobsCount');
+    const progressCount = document.getElementById('progressCount');
+    const completedCount = document.getElementById('completedCount');
+    const todayCount = document.getElementById('todayCount');
+    let authMode = 'login';
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      const isRegister = mode === 'register';
+      nameField.classList.toggle('hidden', !isRegister);
+      roleField.classList.toggle('hidden', !isRegister);
+      submitBtn.textContent = isRegister ? 'Apply as technician' : 'Sign in';
+      authTitle.textContent = isRegister ? 'Apply to join the field team' : 'Technician portal';
+      authMessage.textContent = '';
+      authModeButtons.forEach((button) => button.classList.toggle('active', button.dataset.mode === mode));
+    }
+
+    function saveToken(token) {
+      localStorage.setItem('robotech.auth.token', token);
+    }
+
+    function clearToken() {
+      localStorage.removeItem('robotech.auth.token');
+    }
+
+    async function api(path, options = {}) {
+      const token = localStorage.getItem('robotech.auth.token');
+      const headers = { ...(options.headers || {}) };
+      if (!(options.body instanceof FormData)) {
+        headers['Content-Type'] = headers['Content-Type'] || 'application/json';
+      }
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const response = await fetch(path, { ...options, headers });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.error || 'Request failed');
+      }
+      return payload;
+    }
+
+    function renderOrderRows(orders) {
+      ordersBody.replaceChildren();
+      if (!orders.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 5;
+        cell.textContent = 'No jobs assigned yet.';
+        row.appendChild(cell);
+        ordersBody.appendChild(row);
+        return;
+      }
+
+      const allowedTones = new Set(['pending', 'scheduled', 'progress', 'assigned', 'completed', 'cancelled']);
+      orders.forEach((order) => {
+        const row = document.createElement('tr');
+        [order.order_id || order.id || '—', order.customer || '—', order.service || '—', order.area || '—']
+          .forEach((value) => {
+            const cell = document.createElement('td');
+            cell.textContent = String(value);
+            row.appendChild(cell);
+          });
+
+        const statusCell = document.createElement('td');
+        const statusPill = document.createElement('span');
+        const tone = allowedTones.has(order.tone) ? order.tone : 'pending';
+        statusPill.classList.add('status-pill', `status-${tone}`);
+        statusPill.textContent = String(order.status || 'Pending');
+        statusCell.appendChild(statusPill);
+        row.appendChild(statusCell);
+        ordersBody.appendChild(row);
+      });
+    }
+
+    async function loadOrders() {
+      const orders = await api('/api/orders');
+      renderOrderRows(orders);
+      openJobsCount.textContent = String(orders.length);
+      progressCount.textContent = String(orders.filter((order) => order.status === 'In Progress').length);
+      completedCount.textContent = String(orders.filter((order) => order.status === 'Completed').length);
+      todayCount.textContent = String(Math.min(orders.length, 7));
+    }
+
+    async function loadCurrentUser() {
+      const token = localStorage.getItem('robotech.auth.token');
+      if (!token) {
+        window.location.replace('/login');
+        return;
+      }
+      try {
+        const data = await api('/api/auth/me');
+        const user = data.user;
+        if (user.role !== 'technician') {
+          window.location.replace(user.role === 'admin' ? '/admin' : '/customer');
+          return;
+        }
+        welcomeTitle.textContent = `Welcome, ${user.name}`;
+        authView.classList.add('hidden');
+        dashboardView.classList.remove('hidden');
+        logoutBtn.classList.remove('hidden');
+        await loadOrders();
+      } catch (error) {
+        clearToken();
+        window.location.replace('/login');
+      }
+    }
+
+    authModeButtons.forEach((button) => {
+      button.addEventListener('click', () => setAuthMode(button.dataset.mode));
+    });
+
+    authForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const formData = new FormData(authForm);
+      const payload = {
+        name: formData.get('name') || '',
+        email: String(formData.get('email') || '').trim(),
+        password: String(formData.get('password') || '').trim(),
+        role: formData.get('role') || 'technician'
+      };
+
+      try {
+        const endpoint = authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+        const data = await api(endpoint, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+
+        if (data.token) {
+          saveToken(data.token);
+          authForm.reset();
+          await loadCurrentUser();
+        } else if (data.pending) {
+          authMessage.textContent = 'Your technician application is pending approval.';
+        }
+      } catch (error) {
+        authMessage.textContent = error.message;
+      }
+    });
+
+    logoutBtn.addEventListener('click', async () => {
+      try {
+        await api('/api/auth/logout', { method: 'POST' });
+      } catch (error) {
+        // ignore
+      }
+      clearToken();
+      authForm.reset();
+      setAuthMode('login');
+      await loadCurrentUser();
+    });
+
+    setAuthMode('login');
+    loadCurrentUser();
+  </script>
+</body>
+</html>

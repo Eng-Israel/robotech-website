@@ -1,0 +1,29 @@
+{
+  "name": "robotech-website",
+  "version": "1.0.0",
+  "description": "Portable Robotech operations website with a Linux-friendly backend",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "keywords": [
+    "robotech",
+    "erp",
+    "ubuntu",
+    "portable",
+    "express",
+    "sqlite"
+  ],
+  "author": "Robotech",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "nodemailer": "^10.6.0",
+    "sqlite3": "^5.1.7"
+  }
+}
