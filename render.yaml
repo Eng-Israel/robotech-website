@@ -16,9 +16,9 @@ services:
       - key: ADMIN_NAME
         value: Robotech Administrator
       - key: ADMIN_EMAIL
-        sync: false
+        value: robotechtechnologi@gmail.com
       - key: ADMIN_PASSWORD
-        sync: false
+        value: robotech20
       - key: SMTP_HOST
         value: smtp.gmail.com
       - key: SMTP_PORT
@@ -26,8 +26,8 @@ services:
       - key: SMTP_SECURE
         value: "false"
       - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASS
-        sync: false
-      - key: MAIL_FROM
         value: israelmwanga13@gmail.com
+      - key: SMTP_PASS
+        value: vqxcilokkofknlir
+      - key: MAIL_FROM
+        value: Robotech Technologies <israelmwanga13@gmail.com>
